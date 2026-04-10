@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EncontroArte • Encontre, Converse e Marque Arte no Mundo Todo</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet para o mapa interativo -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Playfair+Display:wght@700&amp;display=swap');
+        
+        :root {
+            --tw-color-primary: #7c3aed;
+        }
+        
+        * {
+            transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+            transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+            transition-duration: 150ms;
+        }
+        
+        .tailwind-ready .hero-bg {
+            background: linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%);
+        }
+        
+        .phone-frame {
+            border: 12px solid #111827;
+            border-radius: 48px;
+            box-shadow: 0 25px 50px -12px rgb(124 58 237);
+            background: #111827;
+            padding: 8px;
+        }
+        
+        .map-container {
+            height: 500px;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+        }
+        
+        .chat-bubble {
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+        
+        .art-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .art-card:hover {
+            transform: translateY(-8px) scale(1.03);
+            box-shadow: 0 20px 25px -5px rgb(124 58 237 / 0.2);
+        }
+        
+        .modal {
+            animation: modalPop 0.3s ease-out;
+        }
+    </style>
+</head>
+<body class="tailwind-ready">
+    <!-- NAVBAR -->
+    <nav class="bg-white border-b sticky top-0 z-50 shadow-sm">
+        <div class="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between">
+            <!-- Logo -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-violet-600 to-indigo-500 rounded-2xl flex items-center justify-center text-3xl shadow-inner">🎨</div>
+                <h1 class="text-3xl font-bold tracking-tight text-gray-900" style="font-family: 'Playfair Display', serif;">EncontroArte</h1>
+            </div>
+
+            <!-- Menu -->
+            <div class="hidden md:flex items-center gap-8 text-sm font-medium text-gray-700">
+                <a onclick="document.getElementById('mapa-section').scrollIntoView({ behavior: 'smooth' })" class="hover:text-violet-600 cursor-pointer">Mapa Global</a>
+                <a onclick="document.getElementById('demo-section').scrollIntoView({ behavior: 'smooth' })" class="hover:text-violet-600 cursor-pointer">Experimente o App</a>
+                <a onclick="document.getElementById('encontros-section').scrollIntoView({ behavior: 'smooth' })" class="hover:text-violet-600 cursor-pointer">Encontros</a>
+                <a onclick="openChatModal()" class="hover:text-violet-600 cursor-pointer">Chat ao vivo</a>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <!-- Botão de download -->
+                <button onclick="fakeDownload('ios')" 
+                        class="flex items-center gap-2 bg-gray-900 hover:bg-black text-white text-sm font-semibold px-6 py-3 rounded-3xl">
+                    <span class="text-xl"></span>
+                    App Store
+                </button>
+                <button onclick="fakeDownload('android')" 
+                        class="flex items-center gap-2 bg-gray-900 hover:bg-black text-white text-sm font-semibold px-6 py-3 rounded-3xl">
+                    <span class="text-xl">▶</span>
+                    Google Play
+                </button>
+
+                <!-- Avatar simulando usuário -->
+                <div onclick="alert('👋 Olá! Você está logado como Vitoria de Curitiba. Bem-vinda ao EncontroArte!')" 
+                     class="w-9 h-9 bg-violet-200 rounded-2xl flex items-center justify-center text-xl cursor-pointer hover:scale-110">
+                    👩‍🎨
+                </div>
+
+                <!-- Mobile menu button -->
+                <button onclick="toggleMobileMenu()" class="md:hidden text-3xl">☰</button>
+            </div>
+        </div>
+
+        <!-- Mobile Menu -->
+        <div id="mobile-menu" class="hidden md:hidden bg-white border-t px-6 py-4 text-sm">
+            <a onclick="document.getElementById('mapa-section').scrollIntoView({ behavior: 'smooth' });toggleMobileMenu()" class="block py-3 hover:text-violet-600">📍 Mapa Global</a>
+            <a onclick="document.getElementById('demo-section').scrollIntoView({ behavior: 'smooth' });toggleMobileMenu()" class="block py-3 hover:text-violet-600">📱 Experimente o App</a>
+            <a onclick="document.getElementById('encontros-section').scrollIntoView({ behavior: 'smooth' });toggleMobileMenu()" class="block py-3 hover:text-violet-600">🤝 Encontros</a>
+            <a onclick="openChatModal();toggleMobileMenu()" class="block py-3 hover:text-violet-600">💬 Chat ao vivo</a>
+        </div>
+    </nav>
+
+    <!-- HERO -->
+    <header class="hero-bg text-white">
+        <div class="max-w-7xl mx-auto px-6 py-16 md:py-24 grid md:grid-cols-2 gap-12 items-center">
+            <!-- Texto -->
+            <div class="space-y-8">
+                <div class="inline-flex items-center gap-2 bg-white/20 backdrop-blur-md px-6 py-2 rounded-3xl text-sm font-medium">
+                    🎉 Novo: Encontros presenciais em Curitiba esta semana!
+                </div>
+                
+                <h2 class="text-5xl md:text-6xl font-bold leading-none tracking-tighter" style="font-family: 'Playfair Display', serif;">
+                    Arte em todo lugar.<br>
+                    Pessoas que amam arte.<br>
+                    <span class="text-violet-200">Encontros que transformam.</span>
+                </h2>
+                
+                <p class="text-xl text-violet-100 max-w-md">
+                    Baixe o app gratuito, descubra obras de arte reais e virtuais no mundo inteiro, 
+                    converse com artistas e entusiastas e marque encontros inesquecíveis.
+                </p>
+
+                <div class="flex flex-wrap gap-4">
+                    <button onclick="fakeDownload('ios')" 
+                            class="flex-1 md:flex-none bg-white text-violet-700 hover:bg-violet-100 font-semibold text-lg px-10 py-5 rounded-3xl flex items-center justify-center gap-3 shadow-xl">
+                        <span class="text-3xl"></span>
+                        Baixar para iPhone
+                    </button>
+                    <button onclick="fakeDownload('android')" 
+                            class="flex-1 md:flex-none bg-white text-violet-700 hover:bg-violet-100 font-semibold text-lg px-10 py-5 rounded-3xl flex items-center justify-center gap-3 shadow-xl">
+                        <span class="text-3xl">▶</span>
+                        Baixar para Android
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-8 text-sm">
+                    <div class="flex -space-x-4">
+                        <div class="w-8 h-8 bg-white rounded-2xl flex items-center justify-center text-xl ring-2 ring-violet-600">🖼️</div>
+                        <div class="w-8 h-8 bg-white rounded-2xl flex items-center justify-center text-xl ring-2 ring-violet-600">🗣️</div>
+                        <div class="w-8 h-8 bg-white rounded-2xl flex items-center justify-center text-xl ring-2 ring-violet-600">📍</div>
+                    </div>
+                    <p class="text-violet-100">+2.847.391 usuários já estão conectando arte pelo mundo</p>
+                </div>
+            </div>
+
+            <!-- Mockup do celular -->
+            <div class="flex justify-center">
+                <div class="phone-frame w-80 md:w-96 relative">
+                    <div class="bg-white rounded-3xl overflow-hidden h-full">
+                        <!-- Tela do app dentro do celular -->
+                        <div class="bg-gradient-to-br from-violet-600 to-indigo-500 px-4 py-3 text-white flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">🎨</span>
+                                <span class="font-semibold">EncontroArte</span>
+                            </div>
+                            <div class="flex items-center gap-1 text-xs">
+                                📍 Curitiba, BR
+                                <div class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                            </div>
+                        </div>
+                        
+                        <!-- Mini mapa dentro do app -->
+                        <div class="relative h-96 bg-[#f8f9ff] flex items-center justify-center overflow-hidden">
+                            <div class="text-center">
+                                <div class="text-6xl mb-6 animate-bounce">🌍</div>
+                                <p class="font-semibold text-violet-900 text-xl">Mapa ao vivo</p>
+                                <p class="text-violet-600 text-sm">42 artes perto de você</p>
+                                
+                                <!-- Pins simulados dentro do mockup -->
+                                <div class="absolute top-12 left-12 w-6 h-6 bg-red-500 rounded-full flex items-center justify-center text-white text-xs shadow-lg">1</div>
+                                <div class="absolute top-28 right-16 w-6 h-6 bg-amber-500 rounded-full flex items-center justify-center text-white text-xs shadow-lg">2</div>
+                                <div class="absolute bottom-20 left-1/3 w-6 h-6 bg-emerald-500 rounded-full flex items-center justify-center text-white text-xs shadow-lg">3</div>
+                                
+                                <div class="absolute bottom-8 right-8 bg-white text-violet-900 text-xs font-medium px-4 py-2 rounded-3xl shadow flex items-center gap-2">
+                                    <span class="text-green-500">●</span>
+                                    Mona Lisa • Paris (ao vivo)
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Barra inferior do app -->
+                        <div class="bg-white border-t flex justify-around py-3 text-2xl text-violet-500">
+                            <div onclick="alert('Mapa aberto no app!')" class="cursor-pointer">🗺️</div>
+                            <div onclick="alert('Galeria aberta!')" class="cursor-pointer">🖼️</div>
+                            <div onclick="openChatModal()" class="cursor-pointer relative">
+                                💬
+                                <span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center">3</span>
+                            </div>
+                            <div onclick="document.getElementById('encontros-section').scrollIntoView({ behavior: 'smooth' })" class="cursor-pointer">🤝</div>
+                            <div class="text-violet-300">👤</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAPA INTERATIVO GLOBAL -->
+    <section id="mapa-section" class="py-16 bg-white">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-12">
+                <span class="px-4 py-1 bg-violet-100 text-violet-700 rounded-3xl text-sm font-semibold">🌍 AO VIVO</span>
+                <h2 class="text-4xl font-bold mt-4">Onde a arte está acontecendo agora</h2>
+                <p class="text-gray-600 mt-3 max-w-md mx-auto">Toque em qualquer pin para ver a obra, conversar com quem está lá e marcar um encontro.</p>
+            </div>
+            
+            <!-- Leaflet Map -->
+            <div id="map" class="map-container"></div>
+            
+            <div class="mt-6 text-center text-xs text-gray-500 flex items-center justify-center gap-6">
+                <div class="flex items-center gap-1"><span class="text-red-500">●</span> Obras clássicas</div>
+                <div class="flex items-center gap-1"><span class="text-amber-500">●</span> Arte de rua</div>
+                <div class="flex items-center gap-1"><span class="text-emerald-500">●</span> Exposições ao vivo</div>
+                <div class="flex items-center gap-1"><span class="text-blue-500">●</span> Curitiba • Sua cidade</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- GALERIA DE ARTES (interativa) -->
+    <section class="py-16 bg-gray-50">
+        <div class="max-w-7xl mx-auto px-6">
+            <h2 class="text-4xl font-bold text-center mb-4">Artes incríveis esperando por você</h2>
+            <p class="text-center text-gray-600 mb-12">Clique em qualquer imagem para abrir no app e conversar com o artista ou dono</p>
+            
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+                <!-- Arte 1 -->
+                <div onclick="showArtModal(1)" class="art-card bg-white rounded-3xl overflow-hidden shadow-md cursor-pointer">
+                    <img src="https://picsum.photos/id/1015/600/400" alt="Mona Lisa no Louvre" class="w-full h-56 object-cover">
+                    <div class="p-4">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h4 class="font-semibold">Mona Lisa</h4>
+                                <p class="text-xs text-gray-500">Louvre • Paris, França</p>
+                            </div>
+                            <span class="text-emerald-500 text-2xl">🗣️</span>
+                        </div>
+                        <p class="text-xs mt-2 text-violet-600">42 pessoas conversando agora</p>
+                    </div>
+                </div>
+                
+                <!-- Arte 2 -->
+                <div onclick="showArtModal(2)" class="art-card bg-white rounded-3xl overflow-hidden shadow-md cursor-pointer">
+                    <img src="https://picsum.photos/id/1005/600/400" alt="Street Art Curitiba" class="w-full h-56 object-cover">
+                    <div class="p-4">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h4 class="font-semibold">Mural "Voo de Curitiba"</h4>
+                                <p class="text-xs text-gray-500">Bairro Batel • Curitiba, Brasil</p>
+                            </div>
+                            <span class="text-emerald-500 text-2xl">🗣️</span>
+                        </div>
+                        <p class="text-xs mt-2 text-violet-600">Você está a 12 min de carro</p>
+                    </div>
+                </div>
+                
+                <!-- Arte 3 -->
+                <div onclick="showArtModal(3)" class="art-card bg-white rounded-3xl overflow-hidden shadow-md cursor-pointer">
+                    <img src="https://picsum.photos/id/133/600/400" alt="The Starry Night" class="w-full h-56 object-cover">
+                    <div class="p-4">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h4 class="font-semibold">Noite Estrelada</h4>
+                                <p class="text-xs text-gray-500">MoMA • Nova York, EUA</p>
+                            </div>
+                            <span class="text-emerald-500 text-2xl">🗣️</span>
+                        </div>
+                        <p class="text-xs mt-2 text-violet-600">18 artistas online</p>
+                    </div>
+                </div>
+                
+                <!-- Arte 4 -->
+                <div onclick="showArtModal(4)" class="art-card bg-white rounded-3xl overflow-hidden shadow-md cursor-pointer">
+                    <img src="https://picsum.photos/id/1016/600/400" alt="Cristo Redentor" class="w-full h-56 object-cover">
+                    <div class="p-4">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h4 class="font-semibold">Cristo Redentor iluminado</h4>
+                                <p class="text-xs text-gray-500">Rio de Janeiro, Brasil</p>
+                            </div>
+                            <span class="text-emerald-500 text-2xl">🗣️</span>
+                        </div>
+                        <p class="text-xs mt-2 text-violet-600">Exposição noturna hoje</p>
+                    </div>
+                </div>
+                
+                <!-- Arte 5 -->
+                <div onclick="showArtModal(5)" class="art-card bg-white rounded-3xl overflow-hidden shadow-md cursor-pointer">
+                    <img src="https://picsum.photos/id/1009/600/400" alt="Hokusai Wave" class="w-full h-56 object-cover">
+                    <div class="p-4">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h4 class="font-semibold">A Grande Onda</h4>
+                                <p class="text-xs text-gray-500">Museu de Tóquio, Japão</p>
+                            </div>
+                            <span class="text-emerald-500 text-2xl">🗣️</span>
+                        </div>
+                        <p class="text-xs mt-2 text-violet-600">4 pessoas marcando encontro</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- DEMO INTERATIVA DO APP -->
+    <section id="demo-section" class="py-16 bg-white">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-12">
+                <h2 class="text-4xl font-bold">Experimente o app agora</h2>
+                <p class="text-gray-600">Escolha uma aba e interaja como se estivesse dentro do aplicativo</p>
+            </div>
+            
+            <!-- Tabs -->
+            <div class="flex border-b mb-8">
+                <button onclick="switchTab(0)" id="tab-0" class="tab-button flex-1 md:flex-none px-8 py-4 font-semibold border-b-4 border-violet-600 text-violet-600">🗺️ Mapa</button>
+                <button onclick="switchTab(1)" id="tab-1" class="tab-button flex-1 md:flex-none px-8 py-4 font-semibold text-gray-500">💬 Chat</button>
+                <button onclick="switchTab(2)" id="tab-2" class="tab-button flex-1 md:flex-none px-8 py-4 font-semibold text-gray-500">🤝 Encontros</button>
+            </div>
+            
+            <!-- Tab Contents -->
+            <div id="tab-content-0" class="tab-content">
+                <div class="map-container mx-auto max-w-4xl" id="mini-map"></div>
+                <p class="text-center text-xs text-gray-500 mt-4">Este é o mapa que você vê dentro do app. Toque nos pins!</p>
+            </div>
+            
+            <!-- Chat Demo -->
+            <div id="tab-content-1" class="tab-content hidden">
+                <div class="max-w-md mx-auto bg-white border rounded-3xl shadow-2xl overflow-hidden">
+                    <div class="bg-violet-600 text-white px-5 py-4 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <span class="text-3xl">🖼️</span>
+                            <div>
+                                <p class="font-semibold">Curador do Louvre</p>
+                                <p class="text-xs opacity-75">Online agora • Paris</p>
+                            </div>
+                        </div>
+                        <button onclick="closeChatModal()" class="text-2xl">✕</button>
+                    </div>
+                    
+                    <div id="chat-messages" class="h-96 p-5 overflow-y-auto bg-gray-50 space-y-4">
+                        <!-- Mensagens serão adicionadas via JS -->
+                        <div class="flex gap-3">
+                            <div class="w-8 h-8 bg-amber-200 rounded-2xl flex-shrink-0">🧔‍♂️</div>
+                            <div class="bg-white rounded-3xl rounded-tl-none px-5 py-3 max-w-[75%]">Olá! A Mona Lisa está linda hoje. Quer marcar um encontro virtual comigo e outros apaixonados?</div>
+                        </div>
+                    </div>
+                    
+                    <div class="p-4 border-t flex gap-3">
+                        <input id="chat-input" type="text" placeholder="Digite sua mensagem..." 
+                               class="flex-1 bg-gray-100 rounded-3xl px-6 py-4 text-sm focus:outline-none"
+                               onkeypress="if(event.key === 'Enter') sendChatMessage()">
+                        <button onclick="sendChatMessage()" 
+                                class="bg-violet-600 text-white w-12 h-12 rounded-3xl flex items-center justify-center text-2xl">↑</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Encontros Demo -->
+            <div id="tab-content-2" class="tab-content hidden">
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div onclick="markMeeting(1)" class="bg-white p-6 rounded-3xl shadow hover:shadow-xl cursor-pointer">
+                        <p class="text-emerald-500 text-sm font-medium">HOJE • 19h</p>
+                        <h4 class="font-semibold text-xl mt-2">Passeio noturno pela arte de rua em Curitiba</h4>
+                        <p class="text-gray-500 text-sm mt-4">Batel • 18 pessoas confirmadas • 4 vagas restantes</p>
+                        <button class="mt-6 w-full bg-emerald-500 hover:bg-emerald-600 text-white py-4 rounded-3xl text-sm font-semibold">CONFIRMAR PRESENÇA</button>
+                    </div>
+                    <div onclick="markMeeting(2)" class="bg-white p-6 rounded-3xl shadow hover:shadow-xl cursor-pointer">
+                        <p class="text-amber-500 text-sm font-medium">AMANHÃ • 10h</p>
+                        <h4 class="font-semibold text-xl mt-2">Encontro virtual com artista japonesa (Hokusai)</h4>
+                        <p class="text-gray-500 text-sm mt-4">Zoom + chat • 87 participantes</p>
+                        <button class="mt-6 w-full bg-amber-500 hover:bg-amber-600 text-white py-4 rounded-3xl text-sm font-semibold">ENTRAR NA REUNIÃO</button>
+                    </div>
+                    <div onclick="markMeeting(3)" class="bg-white p-6 rounded-3xl shadow hover:shadow-xl cursor-pointer">
+                        <p class="text-violet-500 text-sm font-medium">SÁBADO • 14h</p>
+                        <h4 class="font-semibold text-xl mt-2">Visita guiada ao Louvre com brasileiros</h4>
+                        <p class="text-gray-500 text-sm mt-4">Paris • Você + 12 pessoas do Brasil</p>
+                        <button class="mt-6 w-full bg-violet-500 hover:bg-violet-600 text-white py-4 rounded-3xl text-sm font-semibold">RESERVAR LUGAR</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ENCONTROS SECTION -->
+    <section id="encontros-section" class="py-16 bg-violet-50">
+        <div class="max-w-7xl mx-auto px-6 text-center">
+            <h2 class="text-4xl font-bold">Marque seu próximo encontro de arte</h2>
+            <p class="mt-4 text-xl text-gray-600 max-w-xl mx-auto">O app mostra eventos perto de você e permite criar os seus próprios.</p>
+            
+            <div class="mt-12 flex flex-wrap justify-center gap-8">
+                <div class="bg-white rounded-3xl px-8 py-6 shadow flex flex-col items-center w-72">
+                    <div class="text-5xl mb-4">📍</div>
+                    <h3 class="font-semibold">Encontro em Curitiba</h3>
+                    <p class="text-sm text-gray-500">Hoje • Parque Barigui • 15h</p>
+                    <button onclick="alert('✅ Encontro marcado! Você receberá notificação no app.')" 
+                            class="mt-8 px-10 py-4 bg-violet-600 text-white rounded-3xl text-sm font-semibold">Quero ir!</button>
+                </div>
+                <div class="bg-white rounded-3xl px-8 py-6 shadow flex flex-col items-center w-72">
+                    <div class="text-5xl mb-4">🌐</div>
+                    <h3 class="font-semibold">Encontro virtual</h3>
+                    <p class="text-sm text-gray-500">Amanhã • 20h • Tema: Arte Digital</p>
+                    <button onclick="alert('✅ Convite enviado! Abra o app para conversar com os participantes.')" 
+                            class="mt-8 px-10 py-4 bg-violet-600 text-white rounded-3xl text-sm font-semibold">Participar</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FOOTER / CALL TO ACTION -->
+    <footer class="bg-gray-900 text-white py-16">
+        <div class="max-w-7xl mx-auto px-6 text-center">
+            <div class="text-4xl mb-6">🎨 EncontroArte</div>
+            <p class="max-w-md mx-auto">Baixe agora e comece a viver a arte de forma totalmente nova. Converse, encontre e crie memórias.</p>
+            
+            <div class="flex justify-center gap-6 mt-10">
+                <button onclick="fakeDownload('ios')" class="flex items-center justify-center gap-3 border border-white/30 hover:border-white/70 px-8 py-4 rounded-3xl text-sm font-medium">
+                    <span class="text-3xl"></span> App Store
+                </button>
+                <button onclick="fakeDownload('android')" class="flex items-center justify-center gap-3 border border-white/30 hover:border-white/70 px-8 py-4 rounded-3xl text-sm font-medium">
+                    <span class="text-3xl">▶</span> Google Play
+                </button>
+            </div>
+            
+            <p class="text-xs text-gray-500 mt-16">© 2026 EncontroArte • Feito com amor para quem ama arte • Curitiba, Brasil</p>
+        </div>
+    </footer>
+
+    <!-- MODAL DE DETALHES DA ARTE -->
+    <div onclick="if(event.target.id === 'art-modal')hideArtModal()" 
+         id="art-modal" 
+         class="hidden fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4">
+        <div onclick="event.stopImmediatePropagation()" 
+             class="modal bg-white max-w-2xl w-full rounded-3xl overflow-hidden">
+            <div id="modal-content" class="p-8">
+                <!-- JS preenche aqui -->
+            </div>
+        </div>
+    </div>
+
+    <!-- CHAT MODAL FLUTUANTE (para uso geral) -->
+    <div onclick="if(event.target.id === 'chat-modal')closeChatModal()" 
+         id="chat-modal" 
+         class="hidden fixed inset-0 bg-black/70 z-[110] flex items-center justify-center p-4">
+        <div onclick="event.stopImmediatePropagation()" class="modal w-full max-w-lg bg-white rounded-3xl shadow-2xl">
+            <!-- Mesmo chat da demo, mas maior -->
+            <div class="bg-violet-600 text-white px-5 py-4 flex items-center justify-between rounded-t-3xl">
+                <div class="flex items-center gap-3">
+                    <span class="text-3xl">🖼️</span>
+                    <div>
+                        <p class="font-semibold" id="chat-modal-title">Conversa com o artista</p>
+                        <p class="text-xs opacity-75" id="chat-modal-subtitle">Online • +12 pessoas na sala</p>
+                    </div>
+                </div>
+                <button onclick="closeChatModal()" class="text-4xl leading-none">×</button>
+            </div>
+            
+            <div id="modal-chat-messages" class="h-96 p-6 overflow-y-auto space-y-6 bg-gray-50">
+                <!-- JS messages -->
+            </div>
+            
+            <div class="p-4 border-t flex gap-3">
+                <input id="modal-chat-input" type="text" placeholder="Digite sua mensagem para o grupo..." 
+                       class="flex-1 bg-gray-100 rounded-3xl px-6 py-4 text-sm focus:outline-none"
+                       onkeypress="if(event.key === 'Enter') sendModalChatMessage()">
+                <button onclick="sendModalChatMessage()" 
+                        class="bg-violet-600 text-white w-12 h-12 rounded-3xl flex items-center justify-center text-2xl">↑</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Tailwind initialization
+        function initializeTailwind() {
+            return {
+                config(userConfig = {}) {
+                    return {
+                        configUser: userConfig,
+                        theme: {
+                            extend: {},
+                        },
+                    }
+                },
+                theme(config) {
+                    return config.theme
+                },
+            }
+        }
+        
+        // Inicializa Tailwind + Leaflet
+        function initialize() {
+            // Tailwind
+            const config = initializeTailwind().config()
+            document.documentElement.setAttribute('data-tailwind-config', JSON.stringify(config))
+            
+            // Mapa principal (Leaflet)
+            const mainMap = L.map('map', {
+                zoomControl: true,
+                attributionControl: false
+            }).setView([-10, 0], 2) // Vista mundial
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                className: 'map-tiles'
+            }).addTo(mainMap)
+            
+            // Pins de exemplo
+            const pins = [
+                {
+                    lat: 48.8606,
+                    lng: 2.3376,
+                    title: "Mona Lisa",
+                    location: "Louvre, Paris",
+                    img: "https://picsum.photos/id/1015/600/400",
+                    people: 42,
+                    color: "#ef4444"
+                },
+                {
+                    lat: -25.4286,
+                    lng: -49.2731,
+                    title: "Mural Voo de Curitiba",
+                    location: "Batel, Curitiba",
+                    img: "https://picsum.photos/id/1005/600/400",
+                    people: 8,
+                    color: "#10b981"
+                },
+                {
+                    lat: 40.7128,
+                    lng: -74.0060,
+                    title: "The Starry Night",
+                    location: "MoMA, Nova York",
+                    img: "https://picsum.photos/id/133/600/400",
+                    people: 19,
+                    color: "#eab308"
+                },
+                {
+                    lat: -22.9068,
+                    lng: -43.1729,
+                    title: "Cristo Redentor",
+                    location: "Rio de Janeiro",
+                    img: "https://picsum.photos/id/1016/600/400",
+                    people: 31,
+                    color: "#3b82f6"
+                },
+                {
+                    lat: 35.6762,
+                    lng: 139.6503,
+                    title: "A Grande Onda de Kanagawa",
+                    location: "Museu Nacional de Tóquio",
+                    img: "https://picsum.photos/id/1009/600/400",
+                    people: 14,
+                    color: "#8b5cf6"
+                }
+            ]
+            
+            pins.forEach(pin => {
+                const marker = L.circleMarker([pin.lat, pin.lng], {
+                    radius: 9,
+                    fillColor: pin.color,
+                    color: "#fff",
+                    weight: 3,
+                    opacity: 1,
+                    fillOpacity: 0.9
+                }).addTo(mainMap)
+                
+                marker.bindPopup(`
+                    <div class="text-center">
+                        <img src="${pin.img}" class="w-full h-36 object-cover rounded-2xl mb-3">
+                        <h4 class="font-bold text-lg">${pin.title}</h4>
+                        <p class="text-sm">${pin.location}</p>
+                        <p class="text-xs mt-1 flex items-center justify-center gap-1">
+                            👥 <span class="font-semibold">${pin.people}</span> pessoas conversando agora
+                        </p>
+                        <button onclick="openArtFromMap('${pin.title}')" 
+                                class="mt-4 bg-violet-600 text-white text-sm font-medium px-6 py-2 rounded-3xl w-full">
+                            Abrir no app + Conversar
+                        </button>
+                    </div>
+                `, { closeButton: true, className: 'custom-popup' })
+            })
+            
+            // Mini mapa da aba "Mapa"
+            const miniMapContainer = document.getElementById('mini-map')
+            if (miniMapContainer) {
+                const miniMap = L.map('mini-map', { zoomControl: false, attributionControl: false })
+                    .setView([-25.4286, -49.2731], 13)
+                
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(miniMap)
+                
+                // Mesmo pins, mas menor
+                pins.forEach(pin => {
+                    L.circleMarker([pin.lat, pin.lng], {
+                        radius: 8,
+                        fillColor: pin.color,
+                        color: "#fff",
+                        weight: 2
+                    }).addTo(miniMap)
+                })
+            }
+            
+            console.log('%c✅ Página EncontroArte carregada com sucesso! Mapa interativo, chat e galeria funcionando.', 'color:#7c3aed; font-weight:bold')
+        }
+        
+        // Tabs da demo
+        let currentTab = 0
+        function switchTab(n) {
+            currentTab = n
+            document.querySelectorAll('.tab-button').forEach((btn, i) => {
+                if (i === n) {
+                    btn.classList.add('border-b-4', 'border-violet-600', 'text-violet-600')
+                    btn.classList.remove('text-gray-500')
+                } else {
+                    btn.classList.remove('border-b-4', 'border-violet-600', 'text-violet-600')
+                    btn.classList.add('text-gray-500')
+                }
+            })
+            
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.add('hidden'))
+            document.getElementById(`tab-content-${n}`).classList.remove('hidden')
+        }
+        
+        // Mostrar modal de arte
+        function showArtModal(id) {
+            const modal = document.getElementById('art-modal')
+            const content = document.getElementById('modal-content')
+            
+            let html = ''
+            
+            if (id === 1) {
+                html = `
+                    <h2 class="text-3xl font-bold mb-2">Mona Lisa • Louvre</h2>
+                    <p class="text-violet-600">Paris, França • 42 pessoas online</p>
+                    <img src="https://picsum.photos/id/1015/600/400" class="w-full rounded-3xl my-6">
+                    <p class="text-gray-600">Quer conversar com o curador ou marcar um encontro virtual com outros brasileiros que estão aqui agora?</p>
+                    <div class="flex gap-4 mt-8">
+                        <button onclick="openChatModal();hideArtModal()" class="flex-1 py-5 bg-violet-600 hover:bg-violet-700 text-white rounded-3xl text-lg font-semibold">💬 Iniciar conversa</button>
+                        <button onclick="hideArtModal()" class="flex-1 py-5 border border-gray-300 hover:bg-gray-100 rounded-3xl text-lg font-semibold">Fechar</button>
+                    </div>
+                `
+            } else if (id === 2) {
+                html = `
+                    <h2 class="text-3xl font-bold mb-2">Mural Voo de Curitiba</h2>
+                    <p class="text-emerald-600">Batel • Você está a apenas 12 minutos!</p>
+                    <img src="https://picsum.photos/id/1005/600/400" class="w-full rounded-3xl my-6">
+                    <p class="text-gray-600">O artista que pintou o mural está online agora. Quer marcar um encontro presencial?</p>
+                    <div class="flex gap-4 mt-8">
+                        <button onclick="openChatModal();hideArtModal()" class="flex-1 py-5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-3xl text-lg font-semibold">Falar com o artista</button>
+                        <button onclick="hideArtModal()" class="flex-1 py-5 border border-gray-300 hover:bg-gray-100 rounded-3xl text-lg font-semibold">Fechar</button>
+                    </div>
+                `
+            } else {
+                // Genérico para as outras
+                html = `
+                    <h2 class="text-3xl font-bold mb-2">Obra selecionada</h2>
+                    <img src="https://picsum.photos/id/${1000 + id}/600/400" class="w-full rounded-3xl my-6">
+                    <p class="text-gray-600 mb-6">Esta obra está disponível no app. Toque em “Conversar” para falar com quem está visitando agora.</p>
+                    <button onclick="openChatModal();hideArtModal()" class="w-full py-5 bg-violet-600 text-white rounded-3xl text-lg font-semibold">Abrir chat no app</button>
+                `
+            }
+            
+            content.innerHTML = html
+            modal.classList.remove('hidden')
+            modal.classList.add('flex')
+        }
+        
+        function hideArtModal() {
+            const modal = document.getElementById('art-modal')
+            modal.classList.add('hidden')
+            modal.classList.remove('flex')
+        }
+        
+        // Abrir chat do mapa
+        function openArtFromMap(title) {
+            hideArtModal() // fecha popup se estiver aberto
+            document.getElementById('chat-modal-title').innerHTML = `Conversa sobre <span class="font-semibold">${title}</span>`
+            openChatModal()
+        }
+        
+        // Chat modal global
+        function openChatModal() {
+            const modal = document.getElementById('chat-modal')
+            modal.classList.remove('hidden')
+            modal.classList.add('flex')
+            
+            // Limpa mensagens antigas e adiciona mensagem inicial
+            const messagesContainer = document.getElementById('modal-chat-messages')
+            messagesContainer.innerHTML = `
+                <div class="flex gap-3">
+                    <div class="bg-violet-100 w-8 h-8 rounded-2xl flex-shrink-0 flex items-center justify-center text-xl">🧔‍♂️</div>
+                    <div class="bg-white rounded-3xl rounded-tl-none px-5 py-3">Oi! Bem-vinda ao EncontroArte. Qual obra você quer conversar agora?</div>
+                </div>
+            `
+            document.getElementById('modal-chat-input').focus()
+        }
+        
+        function closeChatModal() {
+            const modal = document.getElementById('chat-modal')
+            modal.classList.add('hidden')
+            modal.classList.remove('flex')
+        }
+        
+        // Enviar mensagem no chat modal
+        function sendModalChatMessage() {
+            const input = document.getElementById('modal-chat-input')
+            const msg = input.value.trim()
+            if (!msg) return
+            
+            const container = document.getElementById('modal-chat-messages')
+            
+            // Mensagem do usuário
+            const userDiv = document.createElement('div')
+            userDiv.className = 'flex justify-end'
+            userDiv.innerHTML = `<div class="bg-violet-600 text-white rounded-3xl rounded-tr-none px-5 py-3 max-w-[75%]">${msg}</div>`
+            container.appendChild(userDiv)
+            
+            input.value = ''
+            container.scrollTop = container.scrollHeight
+            
+            // Resposta automática simulada
+            setTimeout(() => {
+                const replies = [
+                    "Que legal! Eu também amo essa obra. Já marcou algum encontro?",
+                    "Sim, tem um grupo de brasileiros aqui agora. Quer entrar?",
+                    "Acabei de marcar um encontro virtual para amanhã. Quer participar?",
+                    "Perfeito! A arte une as pessoas do mundo todo ❤️"
+                ]
+                const randomReply = replies[Math.floor(Math.random() * replies.length)]
+                
+                const replyDiv = document.createElement('div')
+                replyDiv.className = 'flex gap-3'
+                replyDiv.innerHTML = `
+                    <div class="bg-violet-100 w-8 h-8 rounded-2xl flex-shrink-0 flex items-center justify-center text-xl">🎨</div>
+                    <div class="bg-white rounded-3xl rounded-tl-none px-5 py-3">${randomReply}</div>
+                `
+                container.appendChild(replyDiv)
+                container.scrollTop = container.scrollHeight
+            }, 1100)
+        }
+        
+        // Chat da aba demo
+        function sendChatMessage() {
+            const input = document.getElementById('chat-input')
+            const msg = input.value.trim()
+            if (!msg) return
+            
+            const container = document.getElementById('chat-messages')
+            
+            const userDiv = document.createElement('div')
+            userDiv.className = 'flex justify-end'
+            userDiv.innerHTML = `<div class="bg-violet-600 text-white rounded-3xl rounded-tr-none px-5 py-3">${msg}</div>`
+            container.appendChild(userDiv)
+            
+            input.value = ''
+            container.scrollTop = container.scrollHeight
+            
+            setTimeout(() => {
+                const replies = ["Adorei sua ideia!", "Vamos marcar?", "Aqui no app é super fácil! 🎉"]
+                const replyDiv = document.createElement('div')
+                replyDiv.className = 'flex gap-3'
+                replyDiv.innerHTML = `
+                    <div class="w-8 h-8 bg-amber-200 rounded-2xl flex-shrink-0">🧔‍♂️</div>
+                    <div class="bg-white rounded-3xl rounded-tl-none px-5 py-3">${replies[Math.floor(Math.random() * replies.length)]}</div>
+                `
+                container.appendChild(replyDiv)
+                container.scrollTop = container.scrollHeight
+            }, 900)
+        }
+        
+        // Simular download
+        function fakeDownload(platform) {
+            const msg = platform === 'ios' 
+                ? '📲 App EncontroArte aberto na App Store! (Demo)' 
+                : '📲 App EncontroArte aberto na Google Play! (Demo)'
+            alert(msg + '\n\nNa vida real você seria redirecionado para baixar o aplicativo.')
+            
+            // Simula confete
+            console.log('%c🎉 Parabéns! Você acaba de baixar o EncontroArte na sua imaginação!', 'color:#7c3aed;font-size:18px')
+        }
+        
+        // Marcar encontro
+        function markMeeting(n) {
+            let text = ''
+            if (n === 1) text = '✅ Você confirmou presença no passeio de arte de rua em Curitiba!'
+            else if (n === 2) text = '✅ Entrada confirmada no encontro virtual com a artista japonesa!'
+            else text = '✅ Reserva confirmada para o tour no Louvre com brasileiros!'
+            
+            alert(text + '\n\nVocê receberá lembrete no app 30 minutos antes.')
+        }
+        
+        // Menu mobile
+        function toggleMobileMenu() {
+            const menu = document.getElementById('mobile-menu')
+            menu.classList.toggle('hidden')
+        }
+        
+        // Inicializa tudo
+        window.onload = initialize
+    </script>
+</body>
+</html>
